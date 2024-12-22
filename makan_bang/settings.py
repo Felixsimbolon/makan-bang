@@ -36,9 +36,9 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "fariz-muhammad31-makanbang.pbp.cs.ui
 
 
 CSRF_TRUSTED_ORIGINS = [
-    'http://localhost', 
-    'http://localhost:*',      
-    'http://127.0.0.1',
+    'http://localhost:*',
+    "https://fariz-muhammad31-makanbang.pbp.cs.ui.ac.id",
+    "http://fariz-muhammad31-makanbang.pbp.cs.ui.ac.id",
 ]
 
 
@@ -162,8 +162,3 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
-CSRF_TRUSTED_ORIGINS = [
-    'http://localhost:*',
-    "https://fariz-muhammad31-makanbang.pbp.cs.ui.ac.id",
-]
