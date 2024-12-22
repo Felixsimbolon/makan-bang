@@ -12,6 +12,10 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Avg  # Ini yang benar untuk agregasi rata-rata
 from django.http import HttpResponseRedirect, JsonResponse
 from django.utils import timezone
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+import json
+from django.contrib.auth.models import User
 
 
 @login_required(login_url="authentication:login")
@@ -83,23 +87,27 @@ def create_review_flutter(request):
         try:
             # Parse JSON data from the request body
             data = json.loads(request.body)
-            product = get_object_or_404(Product, pk=product)
+            product_id = data.get('fields', {}).get('product')  # Pastikan produk ID dikirimkan di body request
 
-        # Buat review baru
-            review = RateReview.objects.create(
-                product=product,
-                user=request.user,  # Gunakan pengguna saat ini
-                rate=data['rate'],
-                review_text=data['review_text'],
-            )
-            return JsonResponse({
-                'pk': review.pk,
-                'product': product.pk,
-                'rate': review.rate,
-                'review_text': review.review_text,
-                'user': review.user.username,
-                'date': review.date,
-            }, status=200)
+            # Cek apakah product_id ada
+            if not product_id:
+                return JsonResponse({"status": "error", "message": "Product ID is missing"}, status=400)
+
+            # Ambil produk berdasarkan ID
+            product = get_object_or_404(Product, pk=product_id)
+            print(product_id)
+
+            if RateReview.objects.filter(user=request.user, product=product).exists():
+                return JsonResponse({"status": "error", "message": "Review already exists"}, status=400)
+            else:
+                review = RateReview.objects.create(
+                    product=product_id,
+                    user=request.user,  # Gunakan pengguna saat ini
+                    rate=data['rate'],
+                    review_text=data['review'],
+                )
+                review.save()
+                return JsonResponse({"status": "success"}, status=200)
         except Exception as e:
             # Handle errors and return an error response
             return JsonResponse({"status": "error", "message": str(e)}, status=400)
@@ -149,33 +157,40 @@ def delete_review_flutter(request, id):
 def edit_review_flutter(request, id):
     if request.method == 'POST':
         try:
-            # Parse JSON data from the request body
+            # Parse JSON data dari request body
             data = json.loads(request.body)
             
-            # Retrieve the product instance to be updated
-            review = RateReview.objects.get(id=id)
+            # Ambil instance produk berdasarkan UUID
+            product_id = data.get("product")
+            product_instance = get_object_or_404(Product, id=product_id)
 
-            review.product = data.get("product", review.product)
-            review.rate = data.get("rate", review.rate)
-            review.review_text = data.get("review_text", review.review_text)
-            review.date = data.get("date", review.date)
+            # Cari apakah review sudah ada
+            rate_review, created = RateReview.objects.get_or_create(
+                user=data.get("user"),
+                product=product_instance,
+            )
+
+            # Perbarui nilai rating dan review_text
+            rate_review.rate = data.get("rate")
+            rate_review.review_text = data.get("review")
+            rate_review.save()
+
+            # Berikan respons berdasarkan operasi (baru atau edit)
+            if created:
+                message = "Review baru berhasil dibuat."
+            else:
+                message = "Review berhasil diperbarui."
             
-            # Save the updated product instance
-            review.save()
-
-            # Return success response
-            return JsonResponse({"status": "success"}, status=200)
+            return JsonResponse({"status": "success", "message": message}, status=200)
 
         except Product.DoesNotExist:
-            # Handle the case where the product doesn't exist
             return JsonResponse({"status": "error", "message": "Product not found"}, status=404)
         except Exception as e:
-            # Handle other exceptions
             return JsonResponse({"status": "error", "message": str(e)}, status=400)
-    
+
     else:
-        # Return an error response for unsupported methods
         return JsonResponse({"status": "error", "message": "Invalid request method"}, status=401)
+
 
 @csrf_exempt
 @login_required(login_url="authentication:login")
@@ -243,8 +258,56 @@ def show_xml_by_id(request, id):
     data = RateReview.objects.filter(pk=id)
     return HttpResponse(serializers.serialize("xml", data), content_type="application/xml")
 
+
+@csrf_exempt  # Nonaktifkan CSRF hanya jika menggunakan token di sisi Flutter
+def submit_review_flutter(request):
+    if request.method == "POST":
+        try:
+            # Parsing data JSON dari Flutter
+            data = json.loads(request.body)
+            user = data.get('user')
+            product_id = data.get('product')
+            rate = data.get('rate')
+            review_text = data.get('review')
+
+            product = Product.objects.get(id=product_id)
+            # print(RateReview.objects.filter(user=user, product=product).exists())
+
+            if RateReview.objects.filter(user=user, product=product).exists():
+                # print("Review already exists!")
+                return JsonResponse({'status': 'error', 'message': '0'})
+                
+            elif RateReview.objects.filter(user=user, product=product).exists()!= True:
+                # print("Review we made !")
+                RateReview.objects.create(
+                    user=user,
+                    product=product,
+                    rate=rate,
+                    review_text=review_text
+                )
+
+                return JsonResponse({'status': 'success', 'message': 'Review submitted successfully'})
+        except Exception as e:
+            return JsonResponse({'status': 'error', 'message': str(e)})
+    return JsonResponse({'status': 'error', 'message': 'Invalid request method'})
+
 @csrf_exempt
-@login_required(login_url="authentication:login")
-def show_json_by_id(request, id):
-    data = RateReview.objects.filter(pk=id)
+def product_detail_json(request, id):
+    data = RateReview.objects.filter(product=id)
     return HttpResponse(serializers.serialize("json", data), content_type="application/json")
+    
+@csrf_exempt
+def check_review_status(request):
+    if request.method == "POST":
+        try:
+            data = json.loads(request.body)
+            user = data.get("user")
+            product_id = data.get("product")
+
+            product = get_object_or_404(Product, pk=product_id)
+            review_exists = RateReview.objects.filter(user=user, product=product).exists()
+
+            return JsonResponse({"status": "success", "review_exists": review_exists})
+        except Exception as e:
+            return JsonResponse({"status": "error", "message": str(e)})
+    return JsonResponse({"status": "error", "message": "Invalid request method"})

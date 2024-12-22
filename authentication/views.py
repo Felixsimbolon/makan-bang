@@ -8,18 +8,12 @@ from django.urls import reverse
 from django.contrib.auth import logout
 import datetime
 from django.http import HttpResponseRedirect
-from django.urls import reverse
-from django.contrib.auth import authenticate, login as auth_login
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib.auth.models import User
 import json
 from django.contrib.auth import logout as auth_logout
 from django.shortcuts import render
-from django.contrib.auth import authenticate, login as auth_login
-from django.http import JsonResponse
-from django.views.decorators.csrf import csrf_exempt
-from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.models import User
 import json
 
@@ -33,7 +27,6 @@ def register(request):
         if form.is_valid():
             form.save()
             messages.success(request, 'Your account has been successfully created!')
-            id +=1
             return redirect('authentication:login')
     context = {'form':form}
     return render(request, 'register.html', context)
@@ -61,11 +54,11 @@ def logout_user(request):
     return response
 
 @csrf_exempt
-def login(request):
+def login_mobile(request):
     global id
     username = request.POST['username']
     password = request.POST['password']
-    user = authenticate(username=username, password=password)
+    user = authenticate(request, username=username, password=password)
     if user is not None:
         if user.is_active:
             auth_login(request, user)
